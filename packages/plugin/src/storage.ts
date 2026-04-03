@@ -66,7 +66,7 @@ export function loadSession(sessionId: string): SessionMetrics | null {
 }
 
 export function saveSession(sessionId: string, metrics: SessionMetrics): void {
-  fs.writeFileSync(sessionPath(sessionId), JSON.stringify(metrics), 'utf-8')
+  fs.writeFileSync(sessionPath(sessionId), JSON.stringify(metrics), { encoding: 'utf-8', mode: 0o600 })
 }
 
 export function deleteSession(sessionId: string): void {
@@ -77,10 +77,22 @@ export function deleteSession(sessionId: string): void {
 // === Journal ===
 
 export function appendJournal(cwd: string, entry: string): void {
-  // Validate cwd is a real directory, fallback to home
+  // Validate cwd is a real directory
   const resolvedCwd = path.resolve(cwd)
   if (!fs.existsSync(resolvedCwd) || !fs.statSync(resolvedCwd).isDirectory()) {
     return // Skip journal if cwd is invalid
+  }
+
+  // Restrict journal writes to paths under the user's home directory
+  const home = os.homedir()
+  if (!resolvedCwd.startsWith(home + path.sep) && resolvedCwd !== home) {
+    return // Skip journal for paths outside home directory
+  }
+
+  // Prevent writes to sensitive directories
+  const sensitive = ['.ssh', '.gnupg', '.aws', '.config/secrets'].map(d => path.join(home, d))
+  if (sensitive.some(s => resolvedCwd.startsWith(s))) {
+    return
   }
 
   const journalDir = path.join(resolvedCwd, '.buddy')

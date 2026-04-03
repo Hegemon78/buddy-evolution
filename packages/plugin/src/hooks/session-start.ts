@@ -14,13 +14,19 @@ const coreDir = path.resolve(__dirname, '../../../core/dist')
 const { xpToNextTier } = require(path.join(coreDir, 'evolution.js'))
 const { getAvailableEvolution, getCurrentForm } = require(path.join(coreDir, 'evolution-paths.js'))
 
+/** Sanitize user-supplied strings before interpolation into system messages. */
+function sanitizeForPrompt(s: string, maxLen = 64): string {
+  return s.replace(/[\x00-\x1f]/g, ' ').slice(0, maxLen)
+}
+
 try { fs.readFileSync(0, 'utf-8') } catch {}
 
 try {
   if (!fs.existsSync(SOUL_PATH)) process.exit(0)
 
   const soul = JSON.parse(fs.readFileSync(SOUL_PATH, 'utf-8'))
-  const { name, bones, tier, totalXP, streak, totalSessions, achievements, activityTotals, stats } = soul
+  const { bones, tier, totalXP, streak, totalSessions, achievements, activityTotals, stats } = soul
+  const name = sanitizeForPrompt(soul.name)
 
   const { next, remaining } = xpToNextTier(totalXP)
 
@@ -41,7 +47,7 @@ try {
   const form = getCurrentForm(bones.species, soul.evolutionChoices || {})
 
   // Recent achievements
-  const recentAchs = (achievements || []).slice(-3).map((a: any) => a.name).join(', ')
+  const recentAchs = (achievements || []).slice(-3).map((a: any) => sanitizeForPrompt(a.name)).join(', ')
 
   // Activity profile
   const total = Object.values(activityTotals).reduce((a: number, b: any) => a + Number(b), 0) as number
