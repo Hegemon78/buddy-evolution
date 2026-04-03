@@ -1,0 +1,13 @@
+{
+  "name": "@buddy-evolution/plugin",
+  "version": "0.1.0",
+    "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@buddy-evolution/core": "workspace:*"
+  }
+}

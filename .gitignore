@@ -1,0 +1,20 @@
+node_modules/
+dist/
+*.js
+*.d.ts
+*.js.map
+!vitest.config.ts
+.buddy/
+/tmp/
+
+# Generated HTML demos
+buddy-*.html
+
+# Local scripts (not part of plugin)
+statusline-wrapper.sh
+
+# CLAUDE.md is project-specific
+CLAUDE.md
+
+# Anthropic source data (reference only, not for distribution)
+anthropic-buddy-source.md

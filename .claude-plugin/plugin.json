@@ -1,0 +1,12 @@
+{
+  "name": "buddy-evolution",
+  "description": "Track and evolve your companion through sessions — XP, stats, achievements, journal",
+  "version": "0.1.0",
+  "author": {
+    "name": "Hegemon78",
+    "url": "https://github.com/Hegemon78"
+  },
+  "homepage": "https://github.com/Hegemon78/buddy-evolution-spec",
+  "license": "MIT",
+  "keywords": ["buddy", "companion", "evolution", "pet", "tamagotchi", "progression"]
+}

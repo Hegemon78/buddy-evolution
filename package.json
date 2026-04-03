@@ -1,0 +1,21 @@
+{
+  "name": "buddy-evolution",
+  "private": true,
+    "version": "0.1.0",
+  "description": "Community-driven evolution system for Claude Code companion",
+  "author": "Hegemon78",
+  "license": "MIT",
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "build": "tsc --build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist packages/*/dist"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "typescript": "^5.4.0",
+    "vitest": "^2.0.0"
+  }
+}
