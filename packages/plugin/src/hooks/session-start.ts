@@ -137,6 +137,14 @@ try {
 
   // Combine art + stats + greeting
   const maxArtWidth = 24
+
+  // Strip ANSI codes for visual width calculation
+  const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '')
+  const padVisual = (s: string, width: number) => {
+    const vlen = stripAnsi(s).length
+    return s + ' '.repeat(Math.max(0, width - vlen))
+  }
+
   const lines: string[] = ['']
 
   // Greeting line
@@ -145,7 +153,7 @@ try {
 
   const maxLines = Math.max(artLines.length, rightSide.length)
   for (let i = 0; i < maxLines; i++) {
-    const left = (artLines[i] || '').padEnd(maxArtWidth)
+    const left = padVisual(artLines[i] || '', maxArtWidth)
     const right = rightSide[i] || ''
     lines.push(`  ${left}${right}`)
   }

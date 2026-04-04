@@ -52,6 +52,18 @@ function migrateSoul(soul: BuddySoul): BuddySoul {
       relationshipStage: 'stranger',
     }
   }
+  // Sync inventory with existing achievements
+  if (!soul.inventory || soul.inventory.length === 0) {
+    try {
+      const itemsPath = path.resolve(__dirname, '../../core/dist/items.js')
+      const { checkItemUnlocks } = require(itemsPath)
+      soul.inventory = checkItemUnlocks(soul, soul.achievements ?? [])
+    } catch {
+      soul.inventory = []
+    }
+  }
+  if (!soul.equippedItems) soul.equippedItems = {}
+
   soul.version = 2
   return soul
 }
