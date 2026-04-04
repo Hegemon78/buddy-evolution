@@ -53,6 +53,22 @@ export const TIER_THRESHOLDS: Record<EvolutionTier, number> = {
   ascended: 10000,
 }
 
+// === Sublevels ===
+
+export interface SubLevelInfo {
+  tier: EvolutionTier
+  sublevel: 1 | 2 | 3 | 4
+  progress: number  // 0.0–1.0 within current sublevel
+}
+
+export const SUBLEVEL_SPANS: Record<EvolutionTier, number> = {
+  hatchling: 25,
+  juvenile: 100,
+  adult: 375,
+  elder: 2000,
+  ascended: 10000,
+}
+
 // === Personality ===
 
 export const PERSONALITY_PRESETS = [
@@ -97,6 +113,26 @@ export interface AchievementDef {
   condition: (soul: BuddySoul, session: SessionMetrics) => boolean
 }
 
+// === Inventory ===
+
+export const ITEM_TYPES = ['hat', 'accessory', 'background', 'emote'] as const
+export type ItemType = (typeof ITEM_TYPES)[number]
+
+export interface InventoryItem {
+  id: string
+  name: string
+  type: ItemType
+  icon: string
+  unlockedBy: string   // achievement id
+  description: string
+}
+
+export interface EquippedItems {
+  hat?: string         // item id
+  accessory?: string
+  background?: string
+}
+
 // === Session Metrics ===
 
 export interface SessionMetrics {
@@ -126,10 +162,76 @@ export interface StreakInfo {
   lastSessionDate: string  // YYYY-MM-DD
 }
 
+// === Mood & Emotional State ===
+
+export const MOODS = [
+  'happy', 'content', 'excited', 'tired', 'lonely',
+  'curious', 'proud', 'grumpy', 'zen', 'mischievous',
+] as const
+export type Mood = (typeof MOODS)[number]
+
+export interface EmotionalState {
+  mood: Mood
+  energy: number        // 0-100, decays with inactivity
+  affection: number     // 0-100, grows with interaction
+  excitement: number    // 0-100, spikes on achievements, fast decay
+  lastInteraction: string   // ISO timestamp
+  lastSessionEnd: string    // ISO timestamp
+  moodHistory: MoodSnapshot[]  // last 10
+}
+
+export interface MoodSnapshot {
+  mood: Mood
+  timestamp: string
+  trigger: string  // 'session-start' | 'session-end' | 'interaction' | 'decay'
+}
+
+// === Interaction Log ===
+
+export interface InteractionEntry {
+  type: 'pet' | 'talk' | 'customize' | 'session' | 'achievement'
+  timestamp: string
+  detail?: string
+}
+
+// === Relationship & Memory ===
+
+export const RELATIONSHIP_STAGES = [
+  'stranger', 'acquaintance', 'companion', 'partner', 'soulmate',
+] as const
+export type RelationshipStage = (typeof RELATIONSHIP_STAGES)[number]
+
+export interface MemoryBank {
+  milestones: Milestone[]       // max 50
+  patterns: WorkPattern[]       // max 10
+  insideJokes: InsideJoke[]     // max 10
+  relationshipStage: RelationshipStage
+}
+
+export interface Milestone {
+  type: 'first-evolution' | 'streak-record' | 'achievement-burst' | 'project-milestone' | 'custom'
+  description: string
+  date: string
+  sessionNumber: number
+}
+
+export interface WorkPattern {
+  id: string
+  description: string
+  confidence: number  // 0-1
+  detectedAt: string
+}
+
+export interface InsideJoke {
+  trigger: string
+  reference: string
+  sessionNumber: number
+}
+
 // === Buddy Soul (full persistent state) ===
 
 export interface BuddySoul {
-  version: 1
+  version: 1 | 2
   accountId: string
   createdAt: string
 
@@ -155,6 +257,13 @@ export interface BuddySoul {
   evolutionChoices: EvolutionChoices
 
   preferences: BuddyPreferences
+
+  // v2 fields
+  inventory?: InventoryItem[]
+  equippedItems?: EquippedItems
+  emotionalState?: EmotionalState
+  interactionLog?: InteractionEntry[]
+  memoryBank?: MemoryBank
 }
 
 // === Per-Project Stats ===

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * SessionStart hook — injects rich buddy context into Claude.
- * Makes the companion feel alive by giving Claude evolution data.
+ * SessionStart hook — personality-driven greeting + rich buddy context.
+ * Applies time decay, resolves mood, injects personality voice into Claude.
  */
 
 import * as fs from 'node:fs'
@@ -13,6 +13,10 @@ const SOUL_PATH = path.join(os.homedir(), '.claude', 'plugins', 'data', 'buddy-e
 const coreDir = path.resolve(__dirname, '../../../core/dist')
 const { xpToNextTier } = require(path.join(coreDir, 'evolution.js'))
 const { getAvailableEvolution, getCurrentForm } = require(path.join(coreDir, 'evolution-paths.js'))
+const { renderBuddyWithMood, MOOD_EXPRESSIONS } = require(path.join(coreDir, 'species.js'))
+const { applyTimeDecay, resolveMood, applySessionStartRecovery, pushMoodSnapshot, defaultEmotionalState, computeRelationshipStage } = require(path.join(coreDir, 'emotional-state.js'))
+const { resolvePersonalityVoice, pickGreeting, pickReaction } = require(path.join(coreDir, 'personality.js'))
+const { RARITY_PALETTES, MOOD_COLORS, TIER_STYLES, colorize, RESET, BOLD, DIM, fg256 } = require(path.join(coreDir, 'colors.js'))
 
 try { fs.readFileSync(0, 'utf-8') } catch {}
 
@@ -20,25 +24,35 @@ try {
   if (!fs.existsSync(SOUL_PATH)) process.exit(0)
 
   const soul = JSON.parse(fs.readFileSync(SOUL_PATH, 'utf-8'))
-  const { name, bones, tier, totalXP, streak, totalSessions, achievements, activityTotals, stats } = soul
+  const { name, bones, tier, totalXP, streak, totalSessions, achievements, activityTotals, stats, personality } = soul
+
+  // === Emotional State: decay + recovery + mood ===
+  let emo = soul.emotionalState ?? defaultEmotionalState()
+  emo = applyTimeDecay(emo)
+  emo = applySessionStartRecovery(emo)
+
+  const mood = resolveMood(emo, personality, streak)
+  emo = { ...emo, mood }
+  emo = pushMoodSnapshot(emo, 'session-start')
+
+  // Save updated emotional state
+  soul.emotionalState = emo
+  const tmp = SOUL_PATH + '.tmp'
+  fs.writeFileSync(tmp, JSON.stringify(soul, null, 2), 'utf-8')
+  fs.renameSync(tmp, SOUL_PATH)
+
+  // === Personality Voice ===
+  const voice = resolvePersonalityVoice(soul)
+  const greetingSeed = bones.inspirationSeed + totalSessions
+  const greeting = pickGreeting(voice, mood, greetingSeed)
 
   const { next, remaining } = xpToNextTier(totalXP)
-
-  // Determine mood based on streak and recent activity
-  let mood = 'neutral'
-  if (streak.currentDays >= 7) mood = 'excited'
-  else if (streak.currentDays >= 3) mood = 'happy'
-  else if (streak.currentDays === 0 && totalSessions > 5) mood = 'lonely'
-  else if (totalSessions <= 1) mood = 'curious'
-  else mood = 'content'
-
-  // Top stat determines personality flavor
-  const topStat = Object.entries(stats).sort(([,a]: any, [,b]: any) => b - a)[0]
-  const topStatName = topStat[0]
-
-  // Evolution status
   const evo = getAvailableEvolution(bones.species, totalXP, soul.evolutionChoices || {})
   const form = getCurrentForm(bones.species, soul.evolutionChoices || {})
+
+  // Top stat
+  const topStat = Object.entries(stats).sort(([, a]: any, [, b]: any) => b - a)[0]
+  const topStatName = topStat[0]
 
   // Recent achievements
   const recentAchs = (achievements || []).slice(-3).map((a: any) => a.name).join(', ')
@@ -52,12 +66,17 @@ try {
         .join(', ')
     : 'new user'
 
-  // Build rich system message for Claude
+  // Relationship stage
+  const relStage = computeRelationshipStage(totalSessions)
+
+  // === System Message for Claude ===
   const systemParts = [
     `## Buddy Evolution Context`,
     `${name} the ${bones.species} is your companion. Tier: ${tier}${form !== bones.species ? ` (${form})` : ''}. ${totalXP} XP, ${totalSessions} sessions.`,
-    `Current mood: ${mood}. Dominant trait: ${topStatName} (${Math.round(Number(topStat[1]))}).`,
+    `Personality: ${personality}. Current mood: ${mood}. Relationship: ${relStage}.`,
+    `Dominant trait: ${topStatName} (${Math.round(Number(topStat[1]))}).`,
     `Activity profile: ${profile}.`,
+    `Personality voice: "${voice.profile.toneDescription}". Nickname for user: "${voice.profile.userNickname}".`,
   ]
 
   if (streak.currentDays > 0) {
@@ -67,55 +86,63 @@ try {
     systemParts.push(`Recent achievements: ${recentAchs}.`)
   }
   if (evo) {
-    systemParts.push(`EVOLUTION AVAILABLE! ${name} can evolve (Level ${evo.level}). Options: ${evo.options.map((o: any) => o.name + ' — ' + o.description).join(' OR ')}. Ask user if they want to choose.`)
+    systemParts.push(`EVOLUTION AVAILABLE! ${name} can evolve (Level ${evo.level}). Options: ${evo.options.map((o: any) => o.name + ' — ' + o.description).join(' OR ')}. Suggest /buddy-evolve.`)
   }
   if (next && remaining < 50) {
     systemParts.push(`Almost leveling up! Only ${remaining} XP to ${next}.`)
   }
+  if (voice.evolutionMod) {
+    systemParts.push(`Evolution voice modifier active. Catchphrases: ${voice.evolutionMod.catchphrases?.join('; ') ?? 'none'}.`)
+  }
 
-  systemParts.push(`The companion's reactions in the speech bubble should reflect this context — mood, achievements, streak.`)
+  systemParts.push(`When responding, reflect ${name}'s personality (${personality}) and mood (${mood}). Use the companion bubble for reactions.`)
 
   const systemMessage = systemParts.join('\n')
 
-  // Visible greeting with ASCII art
-  const BADGES: Record<string, string> = { common: '⚪', uncommon: '🟢', rare: '🔵', epic: '🟣', legendary: '🟡' }
-  const badge = BADGES[bones.rarity] ?? '⚪'
+  // === Visible Greeting ===
+  const palette = RARITY_PALETTES[bones.rarity] ?? RARITY_PALETTES.common
+  const moodColor = MOOD_COLORS[mood] ?? ''
+  const tierColor = TIER_STYLES[tier]?.color ?? ''
   const fire = streak.currentDays >= 3 ? ' 🔥' : ''
+  const moodExpr = MOOD_EXPRESSIONS[mood]
+  const emote = moodExpr?.emote ?? ''
 
-  // ASCII art for the buddy
-  const { renderBuddy } = require(path.join(coreDir, 'species.js'))
-  const art: string = renderBuddy(bones.species, bones.eye, bones.hat, bones.rarity, bones.shiny, name)
-  const artLines = art.split('\n')
+  // Render colored ASCII art with mood
+  const artRaw: string = renderBuddyWithMood(
+    bones.species, bones.eye, bones.hat, bones.rarity, bones.shiny, name, mood,
+  )
+  const artLines = artRaw.split('\n')
 
-  // Stats bar helper
-  const statBar = (val: number) => {
+  // Stats
+  const statBar = (val: number, color: string) => {
     const filled = Math.round((val / 100) * 10)
-    return '█'.repeat(filled) + '░'.repeat(10 - filled)
+    return `${color}${'█'.repeat(filled)}${DIM}${'░'.repeat(10 - filled)}${RESET}`
   }
 
-  // Build side-by-side: ASCII left, stats right
   const rightSide = [
-    `${badge} ${tier.toUpperCase()}${form !== bones.species ? ` (${form})` : ''}${fire}`,
+    `${palette.badge} ${tierColor}${tier.toUpperCase()}${RESET}${form !== bones.species ? ` ${DIM}(${form})${RESET}` : ''}${fire}`,
+    `${moodColor}● ${mood}${RESET}  ⚡${Math.round(emo.energy)} ♥${Math.round(emo.affection)}`,
     `XP: ${totalXP}${next ? ` / ${totalXP + remaining}` : ' MAX'} ${next ? `→ ${next}` : ''}`,
-    `Sessions: ${totalSessions} | Streak: ${streak.currentDays}d`,
     ``,
-    `SNARK  ${statBar(Math.round(stats.SNARK))} ${Math.round(stats.SNARK)}`,
-    `DEBUG  ${statBar(Math.round(stats.DEBUGGING))} ${Math.round(stats.DEBUGGING)}`,
-    `WISDOM ${statBar(Math.round(stats.WISDOM))} ${Math.round(stats.WISDOM)}`,
-    `CHAOS  ${statBar(Math.round(stats.CHAOS))} ${Math.round(stats.CHAOS)}`,
-    `PATIEN ${statBar(Math.round(stats.PATIENCE))} ${Math.round(stats.PATIENCE)}`,
+    `SNARK  ${statBar(Math.round(stats.SNARK), fg256(203))} ${Math.round(stats.SNARK)}`,
+    `DEBUG  ${statBar(Math.round(stats.DEBUGGING), fg256(69))} ${Math.round(stats.DEBUGGING)}`,
+    `WISDM  ${statBar(Math.round(stats.WISDOM), fg256(135))} ${Math.round(stats.WISDOM)}`,
+    `CHAOS  ${statBar(Math.round(stats.CHAOS), fg256(208))} ${Math.round(stats.CHAOS)}`,
+    `PATCE  ${statBar(Math.round(stats.PATIENCE), fg256(78))} ${Math.round(stats.PATIENCE)}`,
   ]
 
   if (evo) {
-    rightSide.push(``, `⚡ EVOLUTION AVAILABLE!`)
-  }
-  if (recentAchs) {
-    rightSide.push(`🏆 ${recentAchs}`)
+    rightSide.push(``, `⚡ ${BOLD}EVOLUTION AVAILABLE!${RESET}`)
   }
 
-  // Combine art + stats side by side
-  const maxArtWidth = Math.max(...artLines.map((l: string) => l.length)) + 4
+  // Combine art + stats + greeting
+  const maxArtWidth = 24
   const lines: string[] = ['']
+
+  // Greeting line
+  lines.push(`  ${moodColor}${greeting}${RESET}`)
+  lines.push('')
+
   const maxLines = Math.max(artLines.length, rightSide.length)
   for (let i = 0; i < maxLines; i++) {
     const left = (artLines[i] || '').padEnd(maxArtWidth)
@@ -132,5 +159,5 @@ try {
     systemMessage,
   }))
 } catch {
-  // Silently fail
+  // Silently fail — don't break user's session
 }

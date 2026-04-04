@@ -2,8 +2,8 @@
  * Evolution engine — processes session end, updates soul state.
  */
 
-import type { BuddySoul, SessionMetrics, EvolutionTier, ActivityCategory } from './types.js'
-import { TIER_THRESHOLDS, EVOLUTION_TIERS } from './types.js'
+import type { BuddySoul, SessionMetrics, EvolutionTier, ActivityCategory, SubLevelInfo } from './types.js'
+import { TIER_THRESHOLDS, EVOLUTION_TIERS, SUBLEVEL_SPANS } from './types.js'
 import { calculateSessionXP, updateStreak } from './xp.js'
 import { growStats } from './stats.js'
 import { checkAchievements } from './achievements.js'
@@ -30,6 +30,25 @@ export function xpToNextTier(totalXP: number): { current: EvolutionTier; next: E
 
   const next = EVOLUTION_TIERS[idx + 1]
   return { current, next, remaining: TIER_THRESHOLDS[next] - totalXP }
+}
+
+/** Compute sublevel within a tier (1–4) and progress within that sublevel */
+export function getSubLevel(totalXP: number): SubLevelInfo {
+  const tier = resolveTier(totalXP)
+  const tierStart = TIER_THRESHOLDS[tier]
+  const span = SUBLEVEL_SPANS[tier]
+  const xpIntoTier = totalXP - tierStart
+
+  const rawSublevel = Math.floor(xpIntoTier / span)
+  const sublevel = Math.min(rawSublevel, 3) as 0 | 1 | 2 | 3
+  const xpIntoSublevel = xpIntoTier - sublevel * span
+  const progress = Math.min(xpIntoSublevel / span, 1)
+
+  return {
+    tier,
+    sublevel: (sublevel + 1) as 1 | 2 | 3 | 4,
+    progress: Math.round(progress * 1000) / 1000,
+  }
 }
 
 export interface EvolutionResult {

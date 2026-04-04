@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createNewSoul } from '../src/soul-gen.js'
-import { resolveTier, xpToNextTier, processSessionEnd } from '../src/evolution.js'
+import { resolveTier, xpToNextTier, processSessionEnd, getSubLevel } from '../src/evolution.js'
 import { getStreakMultiplier, updateStreak, calculateBaseXP, calculateSessionXP } from '../src/xp.js'
 import { calculateRawGrowth, applyDiminishingReturns } from '../src/stats.js'
 import { ACHIEVEMENT_DEFS, checkAchievements } from '../src/achievements.js'
@@ -173,6 +173,124 @@ describe('achievements', () => {
 
   it('all 30 achievement defs exist', () => {
     expect(ACHIEVEMENT_DEFS).toHaveLength(30)
+  })
+})
+
+// === Sublevels ===
+
+describe('getSubLevel', () => {
+  // Hatchling: 0–99, span=25 → sublevels at 0, 25, 50, 75
+  it('0 XP = hatchling.1, progress 0', () => {
+    const s = getSubLevel(0)
+    expect(s.tier).toBe('hatchling')
+    expect(s.sublevel).toBe(1)
+    expect(s.progress).toBe(0)
+  })
+
+  it('12 XP = hatchling.1, ~0.48 progress', () => {
+    const s = getSubLevel(12)
+    expect(s.tier).toBe('hatchling')
+    expect(s.sublevel).toBe(1)
+    expect(s.progress).toBeCloseTo(0.48, 1)
+  })
+
+  it('25 XP = hatchling.2', () => {
+    const s = getSubLevel(25)
+    expect(s.tier).toBe('hatchling')
+    expect(s.sublevel).toBe(2)
+    expect(s.progress).toBe(0)
+  })
+
+  it('50 XP = hatchling.3', () => {
+    const s = getSubLevel(50)
+    expect(s.tier).toBe('hatchling')
+    expect(s.sublevel).toBe(3)
+  })
+
+  it('75 XP = hatchling.4', () => {
+    const s = getSubLevel(75)
+    expect(s.tier).toBe('hatchling')
+    expect(s.sublevel).toBe(4)
+  })
+
+  it('99 XP = hatchling.4 (capped)', () => {
+    const s = getSubLevel(99)
+    expect(s.tier).toBe('hatchling')
+    expect(s.sublevel).toBe(4)
+  })
+
+  // Juvenile: 100–499, span=100 → sublevels at 100, 200, 300, 400
+  it('100 XP = juvenile.1', () => {
+    const s = getSubLevel(100)
+    expect(s.tier).toBe('juvenile')
+    expect(s.sublevel).toBe(1)
+    expect(s.progress).toBe(0)
+  })
+
+  it('250 XP = juvenile.2, 0.5 progress', () => {
+    const s = getSubLevel(250)
+    expect(s.tier).toBe('juvenile')
+    expect(s.sublevel).toBe(2)
+    expect(s.progress).toBe(0.5)
+  })
+
+  it('499 XP = juvenile.4', () => {
+    const s = getSubLevel(499)
+    expect(s.tier).toBe('juvenile')
+    expect(s.sublevel).toBe(4)
+  })
+
+  // Adult: 500–1999, span=375
+  it('500 XP = adult.1', () => {
+    const s = getSubLevel(500)
+    expect(s.tier).toBe('adult')
+    expect(s.sublevel).toBe(1)
+  })
+
+  it('875 XP = adult.2', () => {
+    const s = getSubLevel(875)
+    expect(s.tier).toBe('adult')
+    expect(s.sublevel).toBe(2)
+  })
+
+  // Elder: 2000–9999, span=2000
+  it('2000 XP = elder.1', () => {
+    const s = getSubLevel(2000)
+    expect(s.tier).toBe('elder')
+    expect(s.sublevel).toBe(1)
+  })
+
+  it('6000 XP = elder.3', () => {
+    const s = getSubLevel(6000)
+    expect(s.tier).toBe('elder')
+    expect(s.sublevel).toBe(3)
+  })
+
+  // Ascended: 10000+, span=10000
+  it('10000 XP = ascended.1', () => {
+    const s = getSubLevel(10000)
+    expect(s.tier).toBe('ascended')
+    expect(s.sublevel).toBe(1)
+  })
+
+  it('30000 XP = ascended.3', () => {
+    const s = getSubLevel(30000)
+    expect(s.tier).toBe('ascended')
+    expect(s.sublevel).toBe(3)
+  })
+
+  it('50000 XP = ascended.4 (capped at sublevel 4)', () => {
+    const s = getSubLevel(50000)
+    expect(s.tier).toBe('ascended')
+    expect(s.sublevel).toBe(4)
+  })
+
+  it('progress is between 0 and 1', () => {
+    for (const xp of [0, 13, 50, 99, 100, 250, 500, 2000, 10000, 99999]) {
+      const s = getSubLevel(xp)
+      expect(s.progress).toBeGreaterThanOrEqual(0)
+      expect(s.progress).toBeLessThanOrEqual(1)
+    }
   })
 })
 

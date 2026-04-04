@@ -21,10 +21,39 @@ export function loadSoul(): BuddySoul | null {
   if (!fs.existsSync(SOUL_PATH)) return null
   try {
     const raw = fs.readFileSync(SOUL_PATH, 'utf-8')
-    return JSON.parse(raw) as BuddySoul
+    const soul = JSON.parse(raw) as BuddySoul
+    return migrateSoul(soul)
   } catch {
     return null
   }
+}
+
+/** Migrate v1 soul to v2 (add emotional state, interaction log, memory bank) */
+function migrateSoul(soul: BuddySoul): BuddySoul {
+  if (soul.version === 2 && soul.emotionalState) return soul
+
+  if (!soul.emotionalState) {
+    soul.emotionalState = {
+      mood: 'curious',
+      energy: 70,
+      affection: 50,
+      excitement: 0,
+      lastInteraction: new Date().toISOString(),
+      lastSessionEnd: new Date().toISOString(),
+      moodHistory: [],
+    }
+  }
+  if (!soul.interactionLog) soul.interactionLog = []
+  if (!soul.memoryBank) {
+    soul.memoryBank = {
+      milestones: [],
+      patterns: [],
+      insideJokes: [],
+      relationshipStage: 'stranger',
+    }
+  }
+  soul.version = 2
+  return soul
 }
 
 export function saveSoul(soul: BuddySoul): void {
