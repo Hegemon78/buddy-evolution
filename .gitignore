@@ -18,3 +18,10 @@ CLAUDE.md
 
 # Anthropic source data (reference only, not for distribution)
 anthropic-buddy-source.md
+
+# Build cache
+__pycache__/
+*.tsbuildinfo
+
+# Drafts (not for public repo)
+x-post-draft.md
