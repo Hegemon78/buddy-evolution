@@ -57,9 +57,9 @@ Most buddy tools just track XP. Ours builds a **living character**:
 
 | Command | What it does |
 |---------|-------------|
-| `/buddy-pet` | Pet your buddy — affection +10, personality reaction |
-| `/buddy-talk` | Talk — contextual response in character |
-| `/buddy-evolve` | Choose evolution path at tier milestones |
+| [`/buddy-pet`](commands/buddy-pet.md) | Pet your buddy — affection +10, personality reaction |
+| [`/buddy-talk`](commands/buddy-talk.md) | Talk — contextual response in character |
+| [`/buddy-evolve`](commands/buddy-evolve.md) | Choose evolution path at tier milestones |
 
 ## Quick Start
 
